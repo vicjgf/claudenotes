@@ -320,14 +320,34 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- arranque ---------- */
 notes=lsLoad();render();
+function webDic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+  const cont=!/Android|iPhone|iPad/i.test(navigator.userAgent);
+  let r=null,fin='';const cb={};
+  return{
+    onPartial:f=>{cb.p=f},onFinal:f=>{cb.f=f},onState:f=>{cb.s=f},
+    start(){return new Promise((res,rej)=>{
+      r=new SR();r.lang='es-MX';r.continuous=cont;r.interimResults=true;fin='';let ok=false;
+      r.onstart=()=>{ok=true;cb.s&&cb.s({state:'listening'});res()};
+      r.onresult=e=>{let f='',i='';for(const x of e.results){if(x.isFinal)f+=x[0].transcript+' ';else i+=x[0].transcript}fin=f.trim();cb.p&&cb.p({text:(f+i).trim()})};
+      r.onerror=e=>{if(!ok)rej({code:e.error==='not-allowed'||e.error==='service-not-allowed'?'not_granted':'error'})};
+      r.onend=()=>{r=null;cb.p&&cb.p({text:''});if(fin&&cb.f)cb.f({text:fin});fin='';cb.s&&cb.s({state:'idle',reason:'stopped'})};
+      try{r.start()}catch(err){rej({code:'error'})}
+    })},
+    stop(){return new Promise(res=>{if(!r)return res();const o=r.onend;r.onend=()=>{o();res()};r.stop()})}
+  };
+}
+function useDic(d){
+  dic=d;
+  d.onPartial(({text})=>{partial=text||'';showLive()});
+  d.onFinal(({text})=>{buf=(buf+' '+(text||'')).trim();partial='';showLive()});
+  d.onState(({state})=>{if(state==='listening'){if(!listening)setMic(true)}else if(state==='idle'&&listening)finish()});
+}
 const C=window.claude;
 if(C&&C.use){
   C.use('dictation').then(d=>{
-    dic=d;
-    if(!d){$('mic').hidden=true;$('st').innerHTML='Aquí el micrófono de la página no está disponible. Toca el campo de abajo y usa el 🎤 de tu teclado, o <a href="https://claude.ai/artifact/PaYwiwnNLx8cLxiooVYra1" target="_blank" rel="noopener" style="color:#fff;font-weight:700">ábrela en Chrome</a> para dictar con el botón grande.';return}
-    d.onPartial(({text})=>{partial=text||'';showLive()});
-    d.onFinal(({text})=>{buf=(buf+' '+(text||'')).trim();partial='';showLive()});
-    d.onState(({state})=>{if(state==='listening'){if(!listening)setMic(true)}else if(state==='idle'&&listening)finish()});
+    if(!d){$('mic').hidden=true;$('st').innerHTML='Aquí el micrófono de la página no está disponible. Toca el campo de abajo y usa el 🎤 de tu teclado, o <a href="https://vicjgf.github.io/claudenotes/" target="_blank" rel="noopener" style="color:#fff;font-weight:700">ábrela en Chrome</a> para dictar con el botón grande.';return}
+    useDic(d);
   }).catch(()=>{$('mic').hidden=true});
   Promise.all([C.use('db'),C.use('user')]).then(async([db,user])=>{
     const uid=db&&user?await user.id():null;
@@ -348,7 +368,9 @@ if(C&&C.use){
     },()=>{clearTimeout(timer);col=null;$('where').textContent='Tus notas se guardan solo en este navegador.'});
   }).catch(()=>{$('where').textContent='Tus notas se guardan solo en este navegador.'});
 }else{
-  $('mic').hidden=true;$('st').textContent='Escribe tu nota abajo.';$('where').textContent='Tus notas se guardan solo en este navegador.';
+  const w=webDic();
+  if(w)useDic(w);else{$('mic').hidden=true;$('st').textContent='Este navegador no permite dictar: usa el 🎤 de tu teclado en el campo de abajo.'}
+  $('where').textContent='Tus notas se guardan en este navegador y este dispositivo.';
 }
 }
 </script>
