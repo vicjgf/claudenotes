@@ -138,6 +138,29 @@ tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f2f2fa,#232533)}
 </section>
 
 <style>
+#sheets .box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px;display:grid;gap:12px}
+#sheets h2{margin:0;font-size:20px}
+#sheets p{margin:0;color:var(--mute);font-size:15px}
+#sheets form{display:grid;gap:10px}
+#sheets label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+#sheets input{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);font-size:16px}
+#sheets .st{font-weight:600}
+#sheets .r{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<section class="band" id="sheets" hidden style="padding-top:0">
+  <div class="wrap box">
+    <h2>Guardar en Google Sheets</h2>
+    <p class="st" id="sState"></p>
+    <form id="sForm">
+      <label>Dirección del script (termina en /exec)<input id="sUrl" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+      <label>Clave secreta<input id="sKey" required autocomplete="off"></label>
+      <div class="r"><button class="btn pri">Conectar</button></div>
+    </form>
+    <div class="r" id="sOn" hidden><button class="btn" id="sNow" type="button">Sincronizar ahora</button><button class="btn del" id="sOff" type="button">Desconectar</button></div>
+  </div>
+</section>
+
+<style>
 .ov{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:10}
 .ov[hidden]{display:none}
 .dlg{background:var(--card);color:var(--ink);border-radius:18px;padding:22px;width:min(520px,100%);display:grid;gap:12px;box-shadow:0 20px 60px #0006}
@@ -191,11 +214,73 @@ async function put(n){
   const i=notes.findIndex(x=>x.id===n.id);
   if(i>=0)notes[i]=n;else notes.push(n);
   render();
-  if(col){try{await col.doc(n.id).set({cat:n.cat,text:n.text,ts:n.ts})}catch(e){warn(e)}}else lsSave();
+  if(col){try{await col.doc(n.id).set({cat:n.cat,text:n.text,ts:n.ts})}catch(e){warn(e)}}else{lsSave();queue({a:'upsert',id:n.id,cat:n.cat,text:n.text,ts:n.ts})}
 }
 async function del(id){
   notes=notes.filter(x=>x.id!==id);render();
-  if(col){try{await col.doc(id).delete()}catch(e){warn(e)}}else lsSave();
+  if(col){try{await col.doc(id).delete()}catch(e){warn(e)}}else{lsSave();queue({a:'delete',id})}
+}
+
+/* ---------- sincronización con Google Sheets ---------- */
+const SK='notasVoz.sheets',OB='notasVoz.pendientes';
+const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let sync=lsGet(SK,null),outbox=lsGet(OB,[]),flushing=false,lastPull=0,syncErr='';
+function queue(op){if(!sync)return;outbox=outbox.filter(o=>o.id!==op.id);outbox.push(op);lsSet(OB,outbox);flush()}
+async function call(op){
+  const r=op?await fetch(sync.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:sync.key,...op})})
+           :await fetch(sync.url+(sync.url.includes('?')?'&':'?')+'key='+encodeURIComponent(sync.key));
+  const j=await r.json();
+  if(!j.ok)throw new Error(j.error==='clave'?'La clave no coincide con la del script.':'El script respondió con un error.');
+  return j;
+}
+function applyOutbox(list){
+  for(const o of outbox){list=list.filter(n=>n.id!==o.id);if(o.a==='upsert')list.push({id:o.id,cat:o.cat,text:o.text,ts:o.ts})}
+  return list;
+}
+async function flush(){
+  if(!sync||flushing)return;flushing=true;
+  try{while(outbox.length){await call(outbox[0]);outbox.shift();lsSet(OB,outbox)}syncErr=''}
+  catch(e){syncErr=navigator.onLine===false?'Sin conexión: se subirán al volver la señal.':(e.message||'No se pudo conectar con la hoja.')}
+  finally{flushing=false;showSync()}
+}
+async function pull(){
+  if(!sync)return;await flush();
+  try{
+    const j=await call(null);lastPull=Date.now();
+    notes=applyOutbox((j.notes||[]).map(n=>({id:String(n.id),cat:String(n.cat||'General'),text:String(n.text||''),ts:Number(n.ts)||Date.now()})));
+    lsSave();render();syncErr='';
+  }catch(e){if(!syncErr)syncErr=e.message||'No se pudo leer la hoja.'}
+  showSync();
+}
+function showSync(){
+  const s=$('sState');if(!s)return;
+  $('sForm').hidden=!!sync;$('sOn').hidden=!sync;
+  if(!sync){s.textContent='Sin conectar. Tus notas solo están en este navegador.';$('where').textContent='⚠ Tus notas solo están en este navegador. Conéctalas a Google Sheets (abajo) para no perderlas.';return}
+  const p=outbox.length;
+  s.textContent=syncErr?syncErr+(p?` (${p} cambio${p>1?'s':''} pendiente${p>1?'s':''})`:''):p?`Subiendo ${p} cambio${p>1?'s':''}…`:'✓ Todo guardado en tu hoja de Google.';
+  $('where').textContent=syncErr?'⚠ '+s.textContent:p?'Guardando en Google Sheets…':'✓ Tus notas se guardan en tu hoja de Google Sheets.';
+}
+async function connect(url,key){
+  sync={url:url.trim(),key:key.trim()};$('sState').textContent='Conectando…';
+  try{
+    const j=await call(null);
+    const ids=new Set((j.notes||[]).map(n=>String(n.id)));
+    lsSet(SK,sync);
+    for(const n of notes)if(!ids.has(n.id))outbox.push({a:'upsert',id:n.id,cat:n.cat,text:n.text,ts:n.ts});
+    lsSet(OB,outbox);await pull();
+    toast('Conectado con Google Sheets',false);
+  }catch(e){sync=null;$('sState').textContent='No se pudo conectar: revisa la dirección (debe terminar en /exec) y la clave. '+(e.message||'')}
+}
+function initSync(){
+  $('sheets').hidden=false;
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  $('sForm').addEventListener('submit',e=>{e.preventDefault();connect($('sUrl').value,$('sKey').value)});
+  $('sNow').onclick=()=>pull();
+  $('sOff').onclick=()=>{sync=null;outbox=[];lsSet(SK,null);lsSet(OB,null);syncErr='';showSync()};
+  window.addEventListener('online',()=>flush());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastPull>30000)pull()});
+  showSync();if(sync)pull();
 }
 function warn(e){toast(e&&e.code==='quota_exceeded'?'Espacio lleno: borra algunas notas.':'No se pudo guardar. Revisa tu conexión.',false)}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -370,7 +455,7 @@ if(C&&C.use){
 }else{
   const w=webDic();
   if(w)useDic(w);else{$('mic').hidden=true;$('st').textContent='Este navegador no permite dictar: usa el 🎤 de tu teclado en el campo de abajo.'}
-  $('where').textContent='Tus notas se guardan en este navegador y este dispositivo.';
+  initSync();
 }
 }
 </script>
