@@ -156,7 +156,7 @@ tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f2f2fa,#232533)}
     <h2>Guardar en Google Sheets</h2>
     <p class="st" id="sState"></p>
     <form id="sForm">
-      <input id="sUrl" type="hidden" value="https://script.google.com/macros/s/AKfycbyObi9fsE3AObMjwzi_tcFtqp8p91H_ip_GmGpO9ckbceY3hCQd0IOpFUQJz6mPxYOb/exec">
+      <input id="sUrl" type="hidden" value="https://script.google.com/macros/s/AKfycbzKPyoolNV0NhccDHkJTjhYccCGAyYN9FoSq2uUumPGGgzhItPLWUQPYhGfKRh82bAy/exec">
       <label>Escribe tu clave secreta (solo la primera vez)<input id="sKey" type="password" required autocomplete="off"></label>
       <div class="r"><button class="btn pri">Conectar</button></div>
     </form>
@@ -298,6 +298,7 @@ async function connect(url,key){
 }
 function initSync(){
   $('sheets').hidden=false;
+  const fixedUrl=$('sUrl').value;if(sync&&sync.url!==fixedUrl){sync.url=fixedUrl;lsSet(SK,sync)}
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
   $('sForm').addEventListener('submit',e=>{e.preventDefault();connect($('sUrl').value,$('sKey').value)});
   $('sNow').onclick=()=>pull();
