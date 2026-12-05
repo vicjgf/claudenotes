@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Notas por voz</title>
+<title>ClaudeNotes</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -15,6 +15,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f7f7fb,#111219);--card:light-dark(#fff,#1a1c26);--ink:light-dark(#17181f,#ecedf3);--mute:light-dark(#5d6070,#a3a6b6);--line:light-dark(#e2e3ec,#2c2f3d);--band:light-dark(#2a2c6b,#1c1d4a);--rec:#e5484d;--acc:light-dark(#3a3dc4,#9a9cff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -31,7 +32,7 @@ button{cursor:pointer}
 
 <style>
 .cap{background:var(--band);color:#fff}
-.cap h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 4px;font-weight:700;text-wrap:balance}
+.cap h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 20px;font-weight:700;text-wrap:balance}
 .cap .sub{margin:0 0 22px;color:#c9cbf2;max-width:60ch}
 .rec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:center}
 .mic{width:clamp(108px,16vw,148px);aspect-ratio:1;border-radius:50%;border:0;background:#fff;color:var(--band);display:grid;place-items:center;box-shadow:0 10px 30px #0005,inset 0 -6px 0 #0001;position:relative;transition:transform .15s}
@@ -51,23 +52,26 @@ button{cursor:pointer}
 .typed input::placeholder{color:#b9bbe6}
 .typed button{min-height:46px;border-radius:12px;border:0;background:#fff;color:var(--band);font-weight:600;padding:0 18px}
 .where{font-size:13px;color:#b9bbe6;margin-top:10px}
+.where.pill{display:inline-flex;align-items:center;gap:6px;margin-top:14px;padding:7px 14px;border-radius:999px;font-weight:600;font-size:14px;color:#fff;background:#ffffff22;transition:background .3s}
+.where.ok{background:#1f9d6a}.where.wait{background:#f2c94c;color:#3a2a00}.where.err{background:var(--rec)}
+.where.flash{animation:flash .6s ease-out}@keyframes flash{from{transform:scale(1.08)}to{transform:none}}
+.pend{font-size:12px;font-weight:600;color:light-dark(#8a5a00,#f2c94c);white-space:nowrap}
 @media(max-width:600px){.rec{grid-template-columns:1fr;justify-items:center}.live{width:100%}}
 </style>
 <section class="band cap">
   <div class="wrap">
-    <h1>Notas por voz</h1>
-    <p class="sub">Toca el micrófono (o pulsa la barra espaciadora) y habla. La primera palabra es la categoría; lo demás, la nota. Fecha y hora se ponen solas.</p>
+    <h1>ClaudeNotes</h1>
     <div class="rec">
       <button class="mic" id="mic" aria-label="Empezar a dictar" title="Dictar (barra espaciadora)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>
       </button>
       <div class="live" aria-live="polite">
         <div class="st" id="st">Listo para escuchar</div>
-        <div class="txt" id="live"><span class="ph">Ejemplo: “Mesa revisar acuerdos con INSP antes del jueves”</span></div>
+        <div class="txt" id="live"></div>
       </div>
     </div>
     <form class="typed" id="typed">
-      <input id="tin" placeholder="…o escríbela aquí: Pendiente llamar a Kenya" autocomplete="off" aria-label="Escribir nota">
+      <input id="tin" placeholder="…o escríbela aquí" autocomplete="off" aria-label="Escribir nota">
       <button>Guardar</button>
     </form>
     <div class="where" id="where">Cargando tus notas…</div>
@@ -152,8 +156,8 @@ tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f2f2fa,#232533)}
     <h2>Guardar en Google Sheets</h2>
     <p class="st" id="sState"></p>
     <form id="sForm">
-      <label>Dirección del script (termina en /exec)<input id="sUrl" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-      <label>Clave secreta<input id="sKey" type="password" required autocomplete="off"></label>
+      <input id="sUrl" type="hidden" value="https://script.google.com/macros/s/AKfycbyObi9fsE3AObMjwzi_tcFtqp8p91H_ip_GmGpO9ckbceY3hCQd0IOpFUQJz6mPxYOb/exec">
+      <label>Escribe tu clave secreta (solo la primera vez)<input id="sKey" type="password" required autocomplete="off"></label>
       <div class="r"><button class="btn pri">Conectar</button></div>
     </form>
     <div class="r" id="sOn" hidden><button class="btn" id="sNow" type="button">Sincronizar ahora</button><button class="btn del" id="sOff" type="button">Desconectar</button></div>
@@ -197,13 +201,27 @@ const nice=t=>new Date(t).toLocaleDateString('es-MX',{day:'numeric',month:'short
 const hue=s=>{let h=0;for(const c of s.toLowerCase())h=(h*31+c.charCodeAt(0))%360;return h};
 const cap1=s=>s?s.charAt(0).toLocaleUpperCase('es')+s.slice(1):s;
 const LS='notasVoz.v1';
+/* Categoría: una palabra, minúsculas y en singular (pendientes → pendiente) */
+const KEEP=new Set(['lunes','martes','miércoles','miercoles','jueves','viernes','crisis','análisis','analisis','tesis','virus','campus','bus','gas','mes','tos','dos','tres','seis','más','mas','país','pais','inglés','ingles','francés','frances','interés','interes','estrés','estres']);
+function normCat(raw){
+  let w=String(raw||'').replace(/[.,;:!¡¿?"“”()'«»]/g,'').trim().toLocaleLowerCase('es').split(/\s+/)[0]||'';
+  if(!w)return'general';
+  if(KEEP.has(w)||w.length<=3||!w.endsWith('s')||/[^aeiouáéíóú]is$|us$/.test(w)&&!/[aeiouáéíóú]us$/.test(w)&&w.length>4)return w;
+  if(w.endsWith('iones'))return w.slice(0,-5)+'ión';
+  if(w.endsWith('ces'))return w.slice(0,-3)+'z';
+  if(/[lnrdjy]es$/.test(w))return w.slice(0,-2).replace(/[áéíóú](?=.*en$)/,c=>({'á':'a','é':'e','í':'i','ó':'o','ú':'u'}[c]));
+  if(/[aeiouáéó]s$/.test(w))return w.slice(0,-1);
+  return w;
+}
+const fixed=new Set();
+function fixCats(){for(const n of notes){const c=normCat(n.cat);if(c!==n.cat&&!fixed.has(n.id)){fixed.add(n.id);put({...n,cat:c})}}}
 
 let notes=[],col=null,view='cards',catF='',lastSaved=null,editing=null;
 
 function parse(raw){
   const m=String(raw).trim().match(/^(\S+)\s*([\s\S]*)$/);
   if(!m)return null;
-  const cat=cap1(m[1].replace(/[.,;:!¡¿?"“”()]/g,'').toLocaleLowerCase('es'))||'General';
+  const cat=normCat(m[1]);
   return{cat,text:cap1(m[2].trim())};
 }
 
@@ -226,7 +244,7 @@ const SK='notasVoz.sheets',OB='notasVoz.pendientes';
 const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 let sync=lsGet(SK,null),outbox=lsGet(OB,[]),flushing=false,lastPull=0,syncErr='';
-function queue(op){if(!sync)return;outbox=outbox.filter(o=>o.id!==op.id);outbox.push(op);lsSet(OB,outbox);flush()}
+function queue(op){if(!sync)return;outbox=outbox.filter(o=>o.id!==op.id);outbox.push(op);lsSet(OB,outbox);showSync();flush()}
 async function call(op){
   const r=op?await fetch(sync.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:sync.key,...op})})
            :await fetch(sync.url+(sync.url.includes('?')?'&':'?')+'key='+encodeURIComponent(sync.key));
@@ -249,17 +267,23 @@ async function pull(){
   try{
     const j=await call(null);lastPull=Date.now();
     notes=applyOutbox((j.notes||[]).map(n=>({id:String(n.id),cat:String(n.cat||'General'),text:String(n.text||''),ts:Number(n.ts)||Date.now()})));
-    lsSave();render();syncErr='';
+    lsSave();render();syncErr='';fixCats();
   }catch(e){if(!syncErr)syncErr=e.message||'No se pudo leer la hoja.'}
   showSync();
 }
+let lastState='';
 function showSync(){
   const s=$('sState');if(!s)return;
   $('sForm').hidden=!!sync;$('sOn').hidden=!sync;
-  if(!sync){s.textContent='Sin conectar. Tus notas solo están en este navegador.';$('where').textContent='⚠ Tus notas solo están en este navegador. Conéctalas a Google Sheets (abajo) para no perderlas.';return}
-  const p=outbox.length;
-  s.textContent=syncErr?syncErr+(p?` (${p} cambio${p>1?'s':''} pendiente${p>1?'s':''})`:''):p?`Subiendo ${p} cambio${p>1?'s':''}…`:'✓ Todo guardado en tu hoja de Google.';
-  $('where').textContent=syncErr?'⚠ '+s.textContent:p?'Guardando en Google Sheets…':'✓ Tus notas se guardan en tu hoja de Google Sheets.';
+  const w=$('where'),p=outbox.length,pl=p>1?'s':'';
+  let cls,msg;
+  if(!sync){cls='err';msg='⚠ Sin conectar a Google Sheets: tus notas solo están en este teléfono';s.textContent='Escribe tu clave para empezar a guardar en tu hoja.'}
+  else if(syncErr){cls='err';msg=`⚠ ${p?`${p} nota${pl} pendiente${pl} de sincronizar`:'No se pudo revisar la hoja'} · ${navigator.onLine===false?'sin conexión':'reintentaré'}`;s.textContent=syncErr}
+  else if(p||flushing){cls='wait';msg=p?`⏳ ${p} nota${pl} pendiente${pl} de sincronizar…`:'⏳ Sincronizando…';s.textContent=msg}
+  else{cls='ok';msg='✓ Notas sincronizadas en Google Sheets';s.textContent=msg}
+  w.className='where pill '+cls;w.textContent=msg;
+  if(lastState&&lastState!==cls){w.classList.remove('flash');void w.offsetWidth;w.classList.add('flash')}
+  lastState=cls;render();
 }
 async function connect(url,key){
   sync={url:url.trim(),key:key.trim()};$('sState').textContent='Conectando…';
@@ -270,7 +294,7 @@ async function connect(url,key){
     for(const n of notes)if(!ids.has(n.id))outbox.push({a:'upsert',id:n.id,cat:n.cat,text:n.text,ts:n.ts});
     lsSet(OB,outbox);await pull();
     toast('Conectado con Google Sheets',false);
-  }catch(e){sync=null;$('sState').textContent='No se pudo conectar: revisa la dirección (debe terminar en /exec) y la clave. '+(e.message||'')}
+  }catch(e){sync=null;$('sState').textContent='No se pudo conectar: revisa la clave y tu conexión. '+(e.message||'')}
 }
 function initSync(){
   $('sheets').hidden=false;
@@ -279,6 +303,8 @@ function initSync(){
   $('sNow').onclick=()=>pull();
   $('sOff').onclick=()=>{sync=null;outbox=[];lsSet(SK,null);lsSet(OB,null);syncErr='';showSync()};
   window.addEventListener('online',()=>flush());
+  window.addEventListener('offline',()=>{syncErr='Sin conexión: se subirán al volver la señal.';showSync()});
+  setInterval(()=>{if(sync&&outbox.length&&!flushing)flush()},30000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastPull>30000)pull()});
   showSync();if(sync)pull();
 }
@@ -310,8 +336,10 @@ function render(){
   $('cards').hidden=view!=='cards';$('tableView').hidden=view!=='table';
   if(!notes.length){$('cards').hidden=false;$('cards').innerHTML='<div class="empty">Aún no hay notas. Toca el micrófono y di, por ejemplo: <b>“Idea taller de mapeo con vecinos”</b>.</div>';$('tableView').hidden=true;return}
   if(!list.length){$('cards').hidden=false;$('tableView').hidden=true;$('cards').innerHTML='<div class="empty">Ninguna nota coincide con los filtros.</div>';return}
-  $('cards').innerHTML=list.map(n=>`<button class="note" data-id="${esc(n.id)}"><span class="top"><span class="chip" style="--h:${hue(n.cat)}">${esc(n.cat)}</span><span class="when">${esc(nice(n.ts))}</span></span><p>${esc(n.text)||'<i style="color:var(--mute)">(sin texto)</i>'}</p></button>`).join('');
-  $('tbl').tBodies[0].innerHTML=list.map(n=>`<tr data-id="${esc(n.id)}" tabindex="0"><td class="n">${dStr(n.ts)}</td><td class="n">${tStr(n.ts)}</td><td>${esc(n.cat)}</td><td>${esc(n.text)}</td></tr>`).join('');
+  const pend=new Set((typeof outbox!=='undefined'&&sync?outbox:[]).map(o=>o.id));
+  const pm=id=>pend.has(id)?'<span class="pend">⏳ Pendiente</span>':'';
+  $('cards').innerHTML=list.map(n=>`<button class="note" data-id="${esc(n.id)}"><span class="top"><span class="chip" style="--h:${hue(n.cat)}">${esc(n.cat)}</span><span class="when">${pm(n.id)} ${esc(nice(n.ts))}</span></span><p>${esc(n.text)||'<i style="color:var(--mute)">(sin texto)</i>'}</p></button>`).join('');
+  $('tbl').tBodies[0].innerHTML=list.map(n=>`<tr data-id="${esc(n.id)}" tabindex="0"><td class="n">${dStr(n.ts)}</td><td class="n">${tStr(n.ts)}</td><td>${esc(n.cat)} ${pm(n.id)}</td><td>${esc(n.text)}</td></tr>`).join('');
 }
 $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;catF=b.dataset.c;render()});
 ['q','d1','d2'].forEach(id=>$(id).addEventListener('input',render));
@@ -344,7 +372,7 @@ $('ed').addEventListener('submit',e=>{
   e.preventDefault();if(!editing)return;
   const [y,mo,d]=$('eDate').value.split('-').map(Number),[h,mi]=$('eTime').value.split(':').map(Number);
   const ts=new Date(y,mo-1,d,h,mi).getTime();
-  put({id:editing.id,cat:cap1($('eCat').value.trim())||'General',text:$('eTxt').value.trim(),ts:isNaN(ts)?editing.ts:ts});
+  put({id:editing.id,cat:normCat($('eCat').value),text:$('eTxt').value.trim(),ts:isNaN(ts)?editing.ts:ts});
   closeEd();
 });
 let pendingDel=null;
@@ -370,7 +398,7 @@ $('typed').addEventListener('submit',e=>{e.preventDefault();const v=$('tin').val
 let dic=null,listening=false,buf='',partial='';
 function showLive(){
   const all=(buf+' '+partial).trim();
-  if(!all){$('live').innerHTML=listening?'<span class="ph">Te escucho… empieza por la categoría.</span>':'<span class="ph">Ejemplo: “Mesa revisar acuerdos con INSP antes del jueves”</span>';return}
+  if(!all){$('live').innerHTML=listening?'<span class="ph">Te escucho…</span>':'';return}
   const p=parse(all);
   $('live').innerHTML=`<span class="cat">${esc(p.cat)}</span>${esc(p.text)}`;
 }
@@ -404,7 +432,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- arranque ---------- */
-notes=lsLoad();render();
+notes=lsLoad();render();fixCats();
 function webDic(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
   const cont=!/Android|iPhone|iPad/i.test(navigator.userAgent);
@@ -449,7 +477,7 @@ if(C&&C.use){
         if(local.length){local.forEach(l=>col.doc(l.id).set({cat:l.cat,text:l.text,ts:l.ts}).catch(()=>{}));try{localStorage.removeItem(LS)}catch(e){}}
         notes=remote.concat(local);
       }else notes=remote;
-      render();
+      render();if(!s.metadata.fromCache)fixCats();
     },()=>{clearTimeout(timer);col=null;$('where').textContent='Tus notas se guardan solo en este navegador.'});
   }).catch(()=>{$('where').textContent='Tus notas se guardan solo en este navegador.'});
 }else{
