@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notas por voz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: práctico y cálido, una libreta de campo que escucha.
+   IDEA: grabadora de reportero + libreta con pestañas de categoría.
+   PICTURE: el gran botón de micrófono con la transcripción en vivo.
+   COLOUR and TYPE: índigo profundo, blanco, rojo de grabación; Instrument Sans.
+   LAYOUT: banda de captura arriba, filtros, luego tarjetas o tabla. */
+:root{color-scheme:light dark;--bg:light-dark(#f7f7fb,#111219);--card:light-dark(#fff,#1a1c26);--ink:light-dark(#17181f,#ecedf3);--mute:light-dark(#5d6070,#a3a6b6);--line:light-dark(#e2e3ec,#2c2f3d);--band:light-dark(#2a2c6b,#1c1d4a);--rec:#e5484d;--acc:light-dark(#3a3dc4,#9a9cff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1100px;margin:0 auto}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.cap{background:var(--band);color:#fff}
+.cap h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 4px;font-weight:700;text-wrap:balance}
+.cap .sub{margin:0 0 22px;color:#c9cbf2;max-width:60ch}
+.rec{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(16px,3vw,32px);align-items:center}
+.mic{width:clamp(108px,16vw,148px);aspect-ratio:1;border-radius:50%;border:0;background:#fff;color:var(--band);display:grid;place-items:center;box-shadow:0 10px 30px #0005,inset 0 -6px 0 #0001;position:relative;transition:transform .15s}
+.mic:hover{transform:scale(1.03)}
+.mic svg{width:42%;height:42%}
+.mic.on{background:var(--rec);color:#fff}
+.mic.on::after{content:"";position:absolute;inset:-10px;border-radius:50%;border:3px solid var(--rec);animation:pulse 1.4s ease-out infinite}
+@keyframes pulse{from{opacity:.9;transform:scale(.9)}to{opacity:0;transform:scale(1.25)}}
+.mic[hidden]{display:none}
+.live{background:#ffffff14;border:1px solid #ffffff2a;border-radius:16px;padding:16px 18px;min-height:132px}
+.live .st{font-size:13px;color:#c9cbf2;margin-bottom:6px}
+.live .cat{display:inline-block;background:#fff;color:var(--band);font-weight:700;border-radius:999px;padding:2px 12px;margin-right:6px}
+.live .txt{font-size:clamp(18px,2.2vw,22px);line-height:1.4}
+.live .ph{color:#c9cbf2}
+.typed{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.typed input{flex:1 1 240px;min-height:46px;border-radius:12px;border:1px solid #ffffff3a;background:#ffffff12;color:#fff;padding:8px 14px;font-size:16px}
+.typed input::placeholder{color:#b9bbe6}
+.typed button{min-height:46px;border-radius:12px;border:0;background:#fff;color:var(--band);font-weight:600;padding:0 18px}
+.where{font-size:13px;color:#b9bbe6;margin-top:10px}
+@media(max-width:600px){.rec{grid-template-columns:1fr;justify-items:center}.live{width:100%}}
+</style>
+<section class="band cap">
+  <div class="wrap">
+    <h1>Notas por voz</h1>
+    <p class="sub">Toca el micrófono (o pulsa la barra espaciadora) y habla. La primera palabra es la categoría; lo demás, la nota. Fecha y hora se ponen solas.</p>
+    <div class="rec">
+      <button class="mic" id="mic" aria-label="Empezar a dictar" title="Dictar (barra espaciadora)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg>
+      </button>
+      <div class="live" aria-live="polite">
+        <div class="st" id="st">Listo para escuchar</div>
+        <div class="txt" id="live"><span class="ph">Ejemplo: “Mesa revisar acuerdos con INSP antes del jueves”</span></div>
+      </div>
+    </div>
+    <form class="typed" id="typed">
+      <input id="tin" placeholder="…o escríbela aquí: Pendiente llamar a Kenya" autocomplete="off" aria-label="Escribir nota">
+      <button>Guardar</button>
+    </form>
+    <div class="where" id="where">Cargando tus notas…</div>
+  </div>
+</section>
+
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.tools input,.tools select{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 12px;font-size:16px}
+.tools .q{flex:1 1 220px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{min-height:44px;border:0;background:none;padding:0 16px;font-weight:600;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.chip{--h:240;min-height:36px;border:1px solid transparent;border-radius:999px;padding:4px 14px;background:light-dark(hsl(var(--h) 70% 93%),hsl(var(--h) 30% 22%));color:light-dark(hsl(var(--h) 55% 25%),hsl(var(--h) 70% 85%));font-weight:600;font-size:14px}
+.chip[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
+.chip.all{--h:240;background:var(--card);color:var(--ink);border-color:var(--line)}
+.chip.all[aria-pressed=true]{border-color:var(--ink)}
+.dates{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;color:var(--mute);font-size:14px;flex:1 1 320px}
+.dates input{width:100%}
+.count{color:var(--mute);font-size:14px;margin:0 0 10px}
+</style>
+<section class="band" style="padding-bottom:8px">
+  <div class="wrap">
+    <div class="tools">
+      <input class="q" id="q" type="search" placeholder="Buscar en las notas" aria-label="Buscar">
+      <span class="dates">De <input type="date" id="d1" aria-label="Desde"> a <input type="date" id="d2" aria-label="Hasta"></span>
+      <span class="seg" role="group" aria-label="Vista">
+        <button id="vCards" aria-pressed="true">Tarjetas</button><button id="vTable" aria-pressed="false">Tabla</button>
+      </span>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.note{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;min-height:120px;transition:box-shadow .15s,transform .15s}
+.note:hover{box-shadow:0 6px 20px #0001;transform:translateY(-2px)}
+.note .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.note .when{font-size:13px;color:var(--mute);white-space:nowrap}
+.note p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:36px;text-align:center;color:var(--mute)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f2f2fa,#232533)}
+.tbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:600}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.del{color:var(--rec)}
+.hint{font-size:14px;color:var(--mute)}
+</style>
+<section class="band" style="padding-top:8px">
+  <div class="wrap">
+    <p class="count" id="count"></p>
+    <div id="cards" class="grid"></div>
+    <div id="tableView" hidden>
+      <div class="tbar">
+        <button class="btn pri" id="copy">Copiar para hoja de cálculo</button>
+        <span class="hint" id="copyMsg">Copia las notas filtradas con encabezados; pégalas en Excel o Google Sheets.</span>
+      </div>
+      <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Fecha</th><th>Hora</th><th>Categoría</th><th>Nota</th></tr></thead><tbody></tbody></table></div>
+      <textarea id="clip" aria-hidden="true" tabindex="-1" style="position:fixed;left:-9999px;top:0"></textarea>
+    </div>
+  </div>
+</section>
+
+<style>
+.ov{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:10}
+.ov[hidden]{display:none}
+.dlg{background:var(--card);color:var(--ink);border-radius:18px;padding:22px;width:min(520px,100%);display:grid;gap:12px;box-shadow:0 20px 60px #0006}
+.dlg h2{margin:0;font-size:22px}
+.dlg label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.dlg input,.dlg textarea{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:var(--ink);font-size:16px}
+.dlg textarea{min-height:120px;resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:4px}
+.acts span{display:flex;gap:8px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:20;box-shadow:0 8px 24px #0004;max-width:calc(100% - 32px)}
+.toast[hidden]{display:none}
+.toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:36px}
+</style>
+<div class="ov" id="ov" hidden>
+  <form class="dlg" id="ed" role="dialog" aria-modal="true" aria-labelledby="edT">
+    <h2 id="edT">Editar nota</h2>
+    <label>Categoría<input id="eCat" required></label>
+    <label>Nota<textarea id="eTxt"></textarea></label>
+    <div class="row2"><label>Fecha<input type="date" id="eDate" required></label><label>Hora<input type="time" id="eTime" required></label></div>
+    <div class="acts"><button type="button" class="btn del" id="eDel">Borrar</button><span><button type="button" class="btn" id="eCancel">Cancelar</button><button class="btn pri">Guardar</button></span></div>
+  </form>
+</div>
+<div class="toast" id="toast" hidden><span id="tMsg"></span><button id="tUndo">Deshacer</button></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dStr=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const tStr=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const nice=t=>new Date(t).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'})+' · '+tStr(t);
+const hue=s=>{let h=0;for(const c of s.toLowerCase())h=(h*31+c.charCodeAt(0))%360;return h};
+const cap1=s=>s?s.charAt(0).toLocaleUpperCase('es')+s.slice(1):s;
+const LS='notasVoz.v1';
+
+let notes=[],col=null,view='cards',catF='',lastSaved=null,editing=null;
+
+function parse(raw){
+  const m=String(raw).trim().match(/^(\S+)\s*([\s\S]*)$/);
+  if(!m)return null;
+  const cat=cap1(m[1].replace(/[.,;:!¡¿?"“”()]/g,'').toLocaleLowerCase('es'))||'General';
+  return{cat,text:cap1(m[2].trim())};
+}
+
+/* ---------- almacenamiento ---------- */
+function lsLoad(){try{return JSON.parse(localStorage.getItem(LS)||'[]')}catch(e){return[]}}
+function lsSave(){try{localStorage.setItem(LS,JSON.stringify(notes))}catch(e){}}
+async function put(n){
+  const i=notes.findIndex(x=>x.id===n.id);
+  if(i>=0)notes[i]=n;else notes.push(n);
+  render();
+  if(col){try{await col.doc(n.id).set({cat:n.cat,text:n.text,ts:n.ts})}catch(e){warn(e)}}else lsSave();
+}
+async function del(id){
+  notes=notes.filter(x=>x.id!==id);render();
+  if(col){try{await col.doc(id).delete()}catch(e){warn(e)}}else lsSave();
+}
+function warn(e){toast(e&&e.code==='quota_exceeded'?'Espacio lleno: borra algunas notas.':'No se pudo guardar. Revisa tu conexión.',false)}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+async function add(raw){
+  const p=parse(raw);if(!p)return;
+  const n={id:newId(),cat:p.cat,text:p.text,ts:Date.now()};
+  lastSaved=n.id;await put(n);
+  toast('Guardada en «'+p.cat+'»',true);
+}
+
+/* ---------- filtros y vista ---------- */
+function filtered(){
+  const q=$('q').value.trim().toLowerCase(),a=$('d1').value,b=$('d2').value;
+  return notes.filter(n=>{
+    if(catF&&n.cat!==catF)return false;
+    const d=dStr(n.ts);if(a&&d<a)return false;if(b&&d>b)return false;
+    return!q||(n.cat+' '+n.text).toLowerCase().includes(q);
+  }).sort((x,y)=>y.ts-x.ts);
+}
+function render(){
+  const cats=[...new Set(notes.map(n=>n.cat))].sort((a,b)=>a.localeCompare(b,'es'));
+  if(catF&&!cats.includes(catF))catF='';
+  $('chips').innerHTML=(cats.length?`<button class="chip all" data-c="" aria-pressed="${!catF}">Todas</button>`:'')+cats.map(c=>`<button class="chip" style="--h:${hue(c)}" data-c="${esc(c)}" aria-pressed="${catF===c}">${esc(c)} · ${notes.filter(n=>n.cat===c).length}</button>`).join('');
+  const list=filtered();
+  $('count').textContent=notes.length?`${list.length} de ${notes.length} notas`:'';
+  $('cards').hidden=view!=='cards';$('tableView').hidden=view!=='table';
+  if(!notes.length){$('cards').hidden=false;$('cards').innerHTML='<div class="empty">Aún no hay notas. Toca el micrófono y di, por ejemplo: <b>“Idea taller de mapeo con vecinos”</b>.</div>';$('tableView').hidden=true;return}
+  if(!list.length){$('cards').hidden=false;$('tableView').hidden=true;$('cards').innerHTML='<div class="empty">Ninguna nota coincide con los filtros.</div>';return}
+  $('cards').innerHTML=list.map(n=>`<button class="note" data-id="${esc(n.id)}"><span class="top"><span class="chip" style="--h:${hue(n.cat)}">${esc(n.cat)}</span><span class="when">${esc(nice(n.ts))}</span></span><p>${esc(n.text)||'<i style="color:var(--mute)">(sin texto)</i>'}</p></button>`).join('');
+  $('tbl').tBodies[0].innerHTML=list.map(n=>`<tr data-id="${esc(n.id)}" tabindex="0"><td class="n">${dStr(n.ts)}</td><td class="n">${tStr(n.ts)}</td><td>${esc(n.cat)}</td><td>${esc(n.text)}</td></tr>`).join('');
+}
+$('chips').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;catF=b.dataset.c;render()});
+['q','d1','d2'].forEach(id=>$(id).addEventListener('input',render));
+$('vCards').onclick=()=>{view='cards';$('vCards').setAttribute('aria-pressed','true');$('vTable').setAttribute('aria-pressed','false');render()};
+$('vTable').onclick=()=>{view='table';$('vTable').setAttribute('aria-pressed','true');$('vCards').setAttribute('aria-pressed','false');render()};
+
+/* ---------- copiar a hoja de cálculo ---------- */
+$('copy').onclick=async()=>{
+  const clean=s=>String(s).replace(/[\t\r\n]+/g,' ');
+  const tsv=['Fecha\tHora\tCategoría\tNota',...filtered().map(n=>[dStr(n.ts),tStr(n.ts),clean(n.cat),clean(n.text)].join('\t'))].join('\n');
+  let ok=false;
+  try{await navigator.clipboard.writeText(tsv);ok=true}catch(e){
+    const t=$('clip');t.value=tsv;t.select();try{ok=document.execCommand('copy')}catch(_){}}
+  $('copyMsg').textContent=ok?`✓ ${filtered().length} filas copiadas. Pega en la hoja (Ctrl+V).`:'No se pudo copiar automáticamente: selecciona la tabla con el ratón y copia.';
+};
+
+/* ---------- edición ---------- */
+function openEd(id){
+  const n=notes.find(x=>x.id===id);if(!n)return;editing=n;
+  $('eCat').value=n.cat;$('eTxt').value=n.text;$('eDate').value=dStr(n.ts);$('eTime').value=tStr(n.ts);
+  $('ov').hidden=false;$('eTxt').focus();
+}
+const closeEd=()=>{$('ov').hidden=true;editing=null};
+$('cards').addEventListener('click',e=>{const b=e.target.closest('.note');if(b)openEd(b.dataset.id)});
+$('tbl').addEventListener('click',e=>{const r=e.target.closest('tr[data-id]');if(r)openEd(r.dataset.id)});
+$('tbl').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-id]');if(r&&e.key==='Enter')openEd(r.dataset.id)});
+$('eCancel').onclick=closeEd;
+$('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeEd()});
+$('ed').addEventListener('submit',e=>{
+  e.preventDefault();if(!editing)return;
+  const [y,mo,d]=$('eDate').value.split('-').map(Number),[h,mi]=$('eTime').value.split(':').map(Number);
+  const ts=new Date(y,mo-1,d,h,mi).getTime();
+  put({id:editing.id,cat:cap1($('eCat').value.trim())||'General',text:$('eTxt').value.trim(),ts:isNaN(ts)?editing.ts:ts});
+  closeEd();
+});
+let pendingDel=null;
+$('eDel').onclick=()=>{if(!editing)return;pendingDel={...editing};del(editing.id);closeEd();lastSaved=null;toast('Nota borrada',true)};
+
+/* ---------- aviso con deshacer ---------- */
+let tT;
+function toast(msg,undo){
+  $('tMsg').textContent=msg;$('tUndo').hidden=!undo;$('toast').hidden=false;
+  clearTimeout(tT);tT=setTimeout(()=>{$('toast').hidden=true;pendingDel=null},6000);
+}
+$('tUndo').onclick=()=>{
+  if(pendingDel){put(pendingDel);pendingDel=null}
+  else if(lastSaved){del(lastSaved);lastSaved=null}
+  $('toast').hidden=true;
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeEd()});
+
+/* ---------- escritura ---------- */
+$('typed').addEventListener('submit',e=>{e.preventDefault();const v=$('tin').value;if(v.trim()){pendingDel=null;add(v);$('tin').value=''}});
+
+/* ---------- dictado ---------- */
+let dic=null,listening=false,buf='',partial='';
+function showLive(){
+  const all=(buf+' '+partial).trim();
+  if(!all){$('live').innerHTML=listening?'<span class="ph">Te escucho… empieza por la categoría.</span>':'<span class="ph">Ejemplo: “Mesa revisar acuerdos con INSP antes del jueves”</span>';return}
+  const p=parse(all);
+  $('live').innerHTML=`<span class="cat">${esc(p.cat)}</span>${esc(p.text)}`;
+}
+function setMic(on){
+  listening=on;$('mic').classList.toggle('on',on);
+  $('mic').setAttribute('aria-label',on?'Terminar y guardar':'Empezar a dictar');
+  $('st').textContent=on?'Escuchando… toca de nuevo para guardar':'Listo para escuchar';
+  showLive();
+}
+function finish(){
+  const all=(buf+' '+partial).trim();buf='';partial='';
+  if(all){pendingDel=null;add(all)}
+  setMic(false);
+  if(all){$('live').innerHTML='';const p=parse(all);$('live').innerHTML=`<span class="cat">${esc(p.cat)}</span>${esc(p.text)}`;$('st').textContent='Última nota guardada'}
+}
+function toggleMic(){
+  if(!dic)return;
+  if(listening){dic.stop().catch(()=>{}).finally(()=>{if(listening)finish()});return}
+  buf='';partial='';
+  dic.start().then(()=>setMic(true)).catch(e=>{
+    setMic(false);
+    $('st').textContent=e&&e.code==='not_granted'?'Sin permiso de micrófono: puedes escribir la nota abajo.':'No se pudo iniciar el dictado. Intenta de nuevo.';
+  });
+  setMic(true);
+}
+$('mic').addEventListener('click',toggleMic);
+document.addEventListener('keydown',e=>{
+  if(e.code!=='Space'||!dic||!$('ov').hidden)return;
+  const t=e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='BUTTON'||t==='SELECT')return;
+  e.preventDefault();toggleMic();
+});
+
+/* ---------- arranque ---------- */
+notes=lsLoad();render();
+const C=window.claude;
+if(C&&C.use){
+  C.use('dictation').then(d=>{
+    dic=d;
+    if(!d){$('mic').hidden=true;$('st').innerHTML='Aquí el micrófono de la página no está disponible. Toca el campo de abajo y usa el 🎤 de tu teclado, o <a href="https://claude.ai/artifact/PaYwiwnNLx8cLxiooVYra1" target="_blank" rel="noopener" style="color:#fff;font-weight:700">ábrela en Chrome</a> para dictar con el botón grande.';return}
+    d.onPartial(({text})=>{partial=text||'';showLive()});
+    d.onFinal(({text})=>{buf=(buf+' '+(text||'')).trim();partial='';showLive()});
+    d.onState(({state})=>{if(state==='listening'){if(!listening)setMic(true)}else if(state==='idle'&&listening)finish()});
+  }).catch(()=>{$('mic').hidden=true});
+  Promise.all([C.use('db'),C.use('user')]).then(async([db,user])=>{
+    const uid=db&&user?await user.id():null;
+    if(!uid){$('where').textContent='Tus notas se guardan solo en este navegador.';return}
+    col=db.collection('data/users/'+uid);
+    const timer=setTimeout(()=>{$('where').textContent='No se pudo conectar todavía; mostrando lo guardado en este navegador.'},10000);
+    let first=true;
+    col.onSnapshot(s=>{
+      if(!s.metadata.fromCache){clearTimeout(timer);$('where').textContent='Tus notas se guardan en tu cuenta (privadas, en cualquier dispositivo).'}
+      const remote=s.docs.map(d=>({id:d.id,...d.data()}));
+      if(first&&!s.metadata.fromCache){
+        first=false;
+        const local=lsLoad().filter(l=>!remote.some(r=>r.id===l.id));
+        if(local.length){local.forEach(l=>col.doc(l.id).set({cat:l.cat,text:l.text,ts:l.ts}).catch(()=>{}));try{localStorage.removeItem(LS)}catch(e){}}
+        notes=remote.concat(local);
+      }else notes=remote;
+      render();
+    },()=>{clearTimeout(timer);col=null;$('where').textContent='Tus notas se guardan solo en este navegador.'});
+  }).catch(()=>{$('where').textContent='Tus notas se guardan solo en este navegador.'});
+}else{
+  $('mic').hidden=true;$('st').textContent='Escribe tu nota abajo.';$('where').textContent='Tus notas se guardan solo en este navegador.';
+}
+}
+</script>
+</body>
+</html>
