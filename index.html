@@ -120,23 +120,16 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 th{font-size:13px;color:var(--mute);font-weight:600}
 td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f2f2fa,#232533)}
-.tbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:600}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .btn.del{color:var(--rec)}
-.hint{font-size:14px;color:var(--mute)}
 </style>
 <section class="band" style="padding-top:8px">
   <div class="wrap">
     <p class="count" id="count"></p>
     <div id="cards" class="grid"></div>
     <div id="tableView" hidden>
-      <div class="tbar">
-        <button class="btn pri" id="copy">Copiar para hoja de cálculo</button>
-        <span class="hint" id="copyMsg">Copia las notas filtradas con encabezados; pégalas en Excel o Google Sheets.</span>
-      </div>
       <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Fecha</th><th>Hora</th><th>Categoría</th><th>Nota</th></tr></thead><tbody></tbody></table></div>
-      <textarea id="clip" aria-hidden="true" tabindex="-1" style="position:fixed;left:-9999px;top:0"></textarea>
     </div>
   </div>
 </section>
@@ -216,7 +209,7 @@ function normCat(raw){
 const fixed=new Set();
 function fixCats(){for(const n of notes){const c=normCat(n.cat);if(c!==n.cat&&!fixed.has(n.id)){fixed.add(n.id);put({...n,cat:c})}}}
 
-let notes=[],col=null,view='cards',catF='',lastSaved=null,editing=null;
+let notes=[],view='cards',catF='',lastSaved=null,editing=null;
 
 function parse(raw){
   const m=String(raw).trim().match(/^(\S+)\s*([\s\S]*)$/);
@@ -232,11 +225,11 @@ async function put(n){
   const i=notes.findIndex(x=>x.id===n.id);
   if(i>=0)notes[i]=n;else notes.push(n);
   render();
-  if(col){try{await col.doc(n.id).set({cat:n.cat,text:n.text,ts:n.ts})}catch(e){warn(e)}}else{lsSave();queue({a:'upsert',id:n.id,cat:n.cat,text:n.text,ts:n.ts})}
+  lsSave();queue({a:'upsert',id:n.id,cat:n.cat,text:n.text,ts:n.ts});
 }
 async function del(id){
   notes=notes.filter(x=>x.id!==id);render();
-  if(col){try{await col.doc(id).delete()}catch(e){warn(e)}}else{lsSave();queue({a:'delete',id})}
+  lsSave();queue({a:'delete',id});
 }
 
 /* ---------- sincronización con Google Sheets ---------- */
@@ -309,7 +302,6 @@ function initSync(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastPull>30000)pull()});
   showSync();if(sync)pull();
 }
-function warn(e){toast(e&&e.code==='quota_exceeded'?'Espacio lleno: borra algunas notas.':'No se pudo guardar. Revisa tu conexión.',false)}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
 async function add(raw){
@@ -347,15 +339,6 @@ $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(
 $('vCards').onclick=()=>{view='cards';$('vCards').setAttribute('aria-pressed','true');$('vTable').setAttribute('aria-pressed','false');render()};
 $('vTable').onclick=()=>{view='table';$('vTable').setAttribute('aria-pressed','true');$('vCards').setAttribute('aria-pressed','false');render()};
 
-/* ---------- copiar a hoja de cálculo ---------- */
-$('copy').onclick=async()=>{
-  const clean=s=>String(s).replace(/[\t\r\n]+/g,' ');
-  const tsv=['Fecha\tHora\tCategoría\tNota',...filtered().map(n=>[dStr(n.ts),tStr(n.ts),clean(n.cat),clean(n.text)].join('\t'))].join('\n');
-  let ok=false;
-  try{await navigator.clipboard.writeText(tsv);ok=true}catch(e){
-    const t=$('clip');t.value=tsv;t.select();try{ok=document.execCommand('copy')}catch(_){}}
-  $('copyMsg').textContent=ok?`✓ ${filtered().length} filas copiadas. Pega en la hoja (Ctrl+V).`:'No se pudo copiar automáticamente: selecciona la tabla con el ratón y copia.';
-};
 
 /* ---------- edición ---------- */
 function openEd(id){
@@ -457,35 +440,9 @@ function useDic(d){
   d.onFinal(({text})=>{buf=(buf+' '+(text||'')).trim();partial='';showLive()});
   d.onState(({state})=>{if(state==='listening'){if(!listening)setMic(true)}else if(state==='idle'&&listening)finish()});
 }
-const C=window.claude;
-if(C&&C.use){
-  C.use('dictation').then(d=>{
-    if(!d){$('mic').hidden=true;$('st').innerHTML='Aquí el micrófono de la página no está disponible. Toca el campo de abajo y usa el 🎤 de tu teclado, o <a href="https://vicjgf.github.io/claudenotes/" target="_blank" rel="noopener" style="color:#fff;font-weight:700">ábrela en Chrome</a> para dictar con el botón grande.';return}
-    useDic(d);
-  }).catch(()=>{$('mic').hidden=true});
-  Promise.all([C.use('db'),C.use('user')]).then(async([db,user])=>{
-    const uid=db&&user?await user.id():null;
-    if(!uid){$('where').textContent='Tus notas se guardan solo en este navegador.';return}
-    col=db.collection('data/users/'+uid);
-    const timer=setTimeout(()=>{$('where').textContent='No se pudo conectar todavía; mostrando lo guardado en este navegador.'},10000);
-    let first=true;
-    col.onSnapshot(s=>{
-      if(!s.metadata.fromCache){clearTimeout(timer);$('where').textContent='Tus notas se guardan en tu cuenta (privadas, en cualquier dispositivo).'}
-      const remote=s.docs.map(d=>({id:d.id,...d.data()}));
-      if(first&&!s.metadata.fromCache){
-        first=false;
-        const local=lsLoad().filter(l=>!remote.some(r=>r.id===l.id));
-        if(local.length){local.forEach(l=>col.doc(l.id).set({cat:l.cat,text:l.text,ts:l.ts}).catch(()=>{}));try{localStorage.removeItem(LS)}catch(e){}}
-        notes=remote.concat(local);
-      }else notes=remote;
-      render();if(!s.metadata.fromCache)fixCats();
-    },()=>{clearTimeout(timer);col=null;$('where').textContent='Tus notas se guardan solo en este navegador.'});
-  }).catch(()=>{$('where').textContent='Tus notas se guardan solo en este navegador.'});
-}else{
-  const w=webDic();
-  if(w)useDic(w);else{$('mic').hidden=true;$('st').textContent='Este navegador no permite dictar: usa el 🎤 de tu teclado en el campo de abajo.'}
-  initSync();
-}
+const w=webDic();
+if(w)useDic(w);else{$('mic').hidden=true;$('st').textContent='Este navegador no permite dictar: usa el 🎤 de tu teclado en el campo de abajo.'}
+initSync();
 }
 </script>
 </body>
