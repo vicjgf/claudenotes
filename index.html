@@ -86,7 +86,7 @@ button{cursor:pointer}
 .seg button{min-height:44px;border:0;background:none;padding:0 16px;font-weight:600;color:var(--mute)}
 .seg button[aria-pressed=true]{background:var(--acc);color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
-.chip{--h:240;min-height:36px;border:1px solid transparent;border-radius:999px;padding:4px 14px;background:light-dark(hsl(var(--h) 70% 93%),hsl(var(--h) 30% 22%));color:light-dark(hsl(var(--h) 55% 25%),hsl(var(--h) 70% 85%));font-weight:600;font-size:14px}
+.chip{--h:240;--k:1;min-height:36px;border:1px solid transparent;border-radius:999px;padding:4px 14px;background:light-dark(hsl(var(--h) calc(70%*var(--k)) 93%),hsl(var(--h) calc(30%*var(--k)) 22%));color:light-dark(hsl(var(--h) calc(55%*var(--k)) 25%),hsl(var(--h) calc(70%*var(--k)) 85%));font-weight:600;font-size:14px}
 .chip[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
 .chip.all{--h:240;background:var(--card);color:var(--ink);border-color:var(--line)}
 .chip.all[aria-pressed=true]{border-color:var(--ink)}
@@ -99,6 +99,7 @@ button{cursor:pointer}
     <div class="tools">
       <input class="q" id="q" type="search" placeholder="Buscar en las notas" aria-label="Buscar">
       <span class="dates">De <input type="date" id="d1" aria-label="Desde"> a <input type="date" id="d2" aria-label="Hasta"></span>
+      <button class="btn" id="colBtn" type="button">Colores</button>
       <span class="seg" role="group" aria-label="Vista">
         <button id="vCards" aria-pressed="true">Tarjetas</button><button id="vTable" aria-pressed="false">Tabla</button>
       </span>
@@ -182,6 +183,21 @@ th.sel,td.sel{width:44px;padding-inline:12px 4px}th.act,td.act{width:52px;text-a
 .toast[hidden]{display:none}
 .toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;min-height:36px}
 </style>
+<style>
+.cl{display:grid;gap:14px;max-height:60vh;overflow:auto;padding-right:4px}
+.cl .row{display:grid;gap:6px}
+.sw{display:flex;flex-wrap:wrap;gap:6px}
+.sw button{width:36px;height:36px;border-radius:50%;border:2px solid transparent;padding:0;background:hsl(var(--h) calc(65%*var(--k)) 55%)}
+.sw button.auto{width:auto;border-radius:999px;padding:0 12px;background:var(--bg);border-color:var(--line);font-size:13px;font-weight:600}
+.sw button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--card) inset}
+</style>
+<div class="ov" id="cov" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="covT">
+    <h2 id="covT">Colores de las etiquetas</h2>
+    <div class="cl" id="cl"></div>
+    <div class="acts"><span></span><button type="button" class="btn pri" id="covOk">Listo</button></div>
+  </div>
+</div>
 <div class="ov" id="ov" hidden>
   <form class="dlg" id="ed" role="dialog" aria-modal="true" aria-labelledby="edT">
     <h2 id="edT">Editar nota</h2>
@@ -202,11 +218,17 @@ const dStr=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1
 const tStr=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const nice=t=>new Date(t).toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'})+' · '+tStr(t);
 const hue=s=>{let h=0;for(const c of s.toLowerCase())h=(h*31+c.charCodeAt(0))%360;return h};
+const PAL={rojo:[0,1],naranja:[24,1],amarillo:[46,1],verde:[135,.8],turquesa:[178,.8],azul:[210,1],indigo:[240,1],morado:[275,.9],rosa:[325,1],gris:[230,.12]};
+const CK='notasVoz.colores';
+let colors=(()=>{try{return JSON.parse(localStorage.getItem(CK))||{}}catch(e){return{}}})();
+const chipStyle=c=>{const p=PAL[colors[c]];return p?`--h:${p[0]};--k:${p[1]}`:`--h:${hue(c)}`};
 const cap1=s=>s?s.charAt(0).toLocaleUpperCase('es')+s.slice(1):s;
 const LS='notasVoz.v1';
 /* Categoría: una palabra, minúsculas y en singular (pendientes → pendiente) */
 const KEEP=new Set(['lunes','martes','miércoles','miercoles','jueves','viernes','crisis','análisis','analisis','tesis','virus','campus','bus','gas','mes','tos','dos','tres','seis','más','mas','país','pais','inglés','ingles','francés','frances','interés','interes','estrés','estres']);
-function normCat(raw){
+const sinAcento=s=>s.replace(/[áàäâ]/g,'a').replace(/[éèëê]/g,'e').replace(/[íìïî]/g,'i').replace(/[óòöô]/g,'o').replace(/[úùüû]/g,'u');
+function normCat(raw){return sinAcento(normCat0(raw))}
+function normCat0(raw){
   let w=String(raw||'').replace(/[.,;:!¡¿?"“”()'«»]/g,'').trim().toLocaleLowerCase('es').split(/\s+/)[0]||'';
   if(!w)return'general';
   if(KEEP.has(w)||w.length<=3||!w.endsWith('s')||/[^aeiouáéíóú]is$|us$/.test(w)&&!/[aeiouáéíóú]us$/.test(w)&&w.length>4)return w;
@@ -215,6 +237,16 @@ function normCat(raw){
   if(/[lnrdjy]es$/.test(w))return w.slice(0,-2).replace(/[áéíóú](?=.*en$)/,c=>({'á':'a','é':'e','í':'i','ó':'o','ú':'u'}[c]));
   if(/[aeiouáéó]s$/.test(w))return w.slice(0,-1);
   return w;
+}
+function renderColors(){
+  const cats=[...new Set(notes.map(n=>n.cat))].sort((a,b)=>a.localeCompare(b,'es'));
+  $('cl').innerHTML=cats.length?cats.map(c=>`<div class="row"><span><span class="chip" style="${chipStyle(c)}">${esc(c)}</span></span><div class="sw">${Object.keys(PAL).map(k=>`<button type="button" data-c="${esc(c)}" data-k="${k}" style="--h:${PAL[k][0]};--k:${PAL[k][1]}" aria-label="${k}" title="${k}" aria-pressed="${colors[c]===k}"></button>`).join('')}<button type="button" class="auto" data-c="${esc(c)}" data-k="" aria-pressed="${!colors[c]}">Automático</button></div></div>`).join(''):'<p style="color:var(--mute);margin:0">Aún no hay categorías.</p>';
+}
+function setColor(c,k){
+  if(k)colors[c]=k;else delete colors[c];
+  try{localStorage.setItem(CK,JSON.stringify(colors))}catch(e){}
+  render();renderColors();
+  queue({a:'color',id:'color:'+c,cat:c,color:k});
 }
 const fixed=new Set();
 function fixCats(){for(const n of notes){const c=normCat(n.cat);if(c!==n.cat&&!fixed.has(n.id)){fixed.add(n.id);put({...n,cat:c})}}}
@@ -256,7 +288,7 @@ async function call(op){
   return j;
 }
 function applyOutbox(list){
-  for(const o of outbox){list=list.filter(n=>n.id!==o.id);if(o.a==='upsert')list.push({id:o.id,cat:o.cat,text:o.text,ts:o.ts})}
+  for(const o of outbox){if(o.a==='color')continue;list=list.filter(n=>n.id!==o.id);if(o.a==='upsert')list.push({id:o.id,cat:o.cat,text:o.text,ts:o.ts})}
   return list;
 }
 async function flush(){
@@ -270,6 +302,11 @@ async function pull(){
   try{
     const j=await call(null);lastPull=Date.now();
     notes=applyOutbox((j.notes||[]).map(n=>({id:String(n.id),cat:String(n.cat||'General'),text:String(n.text||''),ts:Number(n.ts)||Date.now()})));
+    if(j.colors&&typeof j.colors==='object'){
+      const c={};for(const [k,v] of Object.entries(j.colors)){const key=normCat(k),val=sinAcento(String(v).trim().toLowerCase());if(PAL[val])c[key]=val}
+      for(const o of outbox)if(o.a==='color'){if(o.color)c[o.cat]=o.color;else delete c[o.cat]}
+      colors=c;try{localStorage.setItem(CK,JSON.stringify(colors))}catch(e){}
+    }
     lsSave();render();syncErr='';fixCats();
   }catch(e){if(!syncErr)syncErr=e.message||'No se pudo leer la hoja.'}
   showSync();
@@ -281,8 +318,8 @@ function showSync(){
   const w=$('where'),p=outbox.length,pl=p>1?'s':'';
   let cls,msg;
   if(!sync){cls='err';msg='⚠ Sin conectar a Google Sheets: tus notas solo están en este teléfono';s.textContent='Escribe tu clave para empezar a guardar en tu hoja.'}
-  else if(syncErr){cls='err';msg=`⚠ ${p?`${p} nota${pl} pendiente${pl} de sincronizar`:'No se pudo revisar la hoja'} · ${navigator.onLine===false?'sin conexión':'reintentaré'}`;s.textContent=syncErr}
-  else if(p||flushing){cls='wait';msg=p?`⏳ ${p} nota${pl} pendiente${pl} de sincronizar…`:'⏳ Sincronizando…';s.textContent=msg}
+  else if(syncErr){cls='err';msg=`⚠ ${p?`${p} cambio${pl} pendiente${pl} de sincronizar`:'No se pudo revisar la hoja'} · ${navigator.onLine===false?'sin conexión':'reintentaré'}`;s.textContent=syncErr}
+  else if(p||flushing){cls='wait';msg=p?`⏳ ${p} cambio${pl} pendiente${pl} de sincronizar…`:'⏳ Sincronizando…';s.textContent=msg}
   else{cls='ok';msg='✓ Notas sincronizadas en Google Sheets';s.textContent=msg}
   w.className='where pill '+cls;w.textContent=msg;
   if(lastState&&lastState!==cls){w.classList.remove('flash');void w.offsetWidth;w.classList.add('flash')}
@@ -333,7 +370,7 @@ function filtered(){
 function render(){
   const cats=[...new Set(notes.map(n=>n.cat))].sort((a,b)=>a.localeCompare(b,'es'));
   if(catF&&!cats.includes(catF))catF='';
-  $('chips').innerHTML=(cats.length?`<button class="chip all" data-c="" aria-pressed="${!catF}">Todas</button>`:'')+cats.map(c=>`<button class="chip" style="--h:${hue(c)}" data-c="${esc(c)}" aria-pressed="${catF===c}">${esc(c)} · ${notes.filter(n=>n.cat===c).length}</button>`).join('');
+  $('chips').innerHTML=(cats.length?`<button class="chip all" data-c="" aria-pressed="${!catF}">Todas</button>`:'')+cats.map(c=>`<button class="chip" style="${chipStyle(c)}" data-c="${esc(c)}" aria-pressed="${catF===c}">${esc(c)} · ${notes.filter(n=>n.cat===c).length}</button>`).join('');
   const list=filtered();
   $('count').textContent=notes.length?`${list.length} de ${notes.length} notas`:'';
   $('cards').hidden=view!=='cards';$('tableView').hidden=view!=='table';
@@ -341,7 +378,7 @@ function render(){
   if(!list.length){$('cards').hidden=false;$('tableView').hidden=true;$('cards').innerHTML='<div class="empty">Ninguna nota coincide con los filtros.</div>';return}
   const pend=new Set((typeof outbox!=='undefined'&&sync?outbox:[]).map(o=>o.id));
   const pm=id=>pend.has(id)?'<span class="pend">⏳ Pendiente</span>':'';
-  $('cards').innerHTML=list.map(n=>`<button class="note" data-id="${esc(n.id)}"><span class="top"><span class="chip" style="--h:${hue(n.cat)}">${esc(n.cat)}</span><span class="when">${pm(n.id)} ${esc(nice(n.ts))}</span></span><p>${esc(n.text)||'<i style="color:var(--mute)">(sin texto)</i>'}</p></button>`).join('');
+  $('cards').innerHTML=list.map(n=>`<button class="note" data-id="${esc(n.id)}"><span class="top"><span class="chip" style="${chipStyle(n.cat)}">${esc(n.cat)}</span><span class="when">${pm(n.id)} ${esc(nice(n.ts))}</span></span><p>${esc(n.text)||'<i style="color:var(--mute)">(sin texto)</i>'}</p></button>`).join('');
   const ids=new Set(notes.map(n=>n.id));for(const id of sel)if(!ids.has(id))sel.delete(id);
   $('tbl').tBodies[0].innerHTML=list.map(n=>{const on=sel.has(n.id);return`<tr data-id="${esc(n.id)}" tabindex="0" class="${on?'on':''}"><td class="sel"><input type="checkbox" class="ck" data-id="${esc(n.id)}" ${on?'checked':''} aria-label="Seleccionar nota"></td><td class="n">${dStr(n.ts)}</td><td class="n">${tStr(n.ts)}</td><td>${esc(n.cat)} ${pm(n.id)}</td><td>${esc(n.text)}</td><td class="act"><button class="rm" type="button" data-id="${esc(n.id)}" aria-label="Borrar esta nota" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></td></tr>`}).join('');
   const vis=list.filter(n=>sel.has(n.id)).length;
@@ -371,6 +408,9 @@ $('tbl').addEventListener('click',e=>{
   const r=e.target.closest('tr[data-id]');if(r)openEd(r.dataset.id);
 });
 $('tbl').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-id]');if(r&&e.target===r&&e.key==='Enter')openEd(r.dataset.id)});
+$('colBtn').onclick=()=>{renderColors();$('cov').hidden=false};
+$('covOk').onclick=()=>{$('cov').hidden=true};
+$('cov').addEventListener('click',e=>{if(e.target===$('cov')){$('cov').hidden=true;return}const b=e.target.closest('.sw button');if(b)setColor(b.dataset.c,b.dataset.k)});
 $('bulkNone').onclick=()=>{sel.clear();render()};
 $('bulkDel').onclick=()=>delMany([...sel]);
 function delMany(ids){
@@ -403,7 +443,7 @@ $('tUndo').onclick=()=>{
   else if(lastSaved){del(lastSaved);lastSaved=null}
   $('toast').hidden=true;
 };
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ov').hidden)closeEd()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('ov').hidden)closeEd();$('cov').hidden=true}});
 
 /* ---------- escritura ---------- */
 $('typed').addEventListener('submit',e=>{e.preventDefault();const v=$('tin').value;if(v.trim()){pendingDel=null;add(v);$('tin').value=''}});
@@ -440,7 +480,7 @@ function toggleMic(){
 }
 $('mic').addEventListener('click',toggleMic);
 document.addEventListener('keydown',e=>{
-  if(e.code!=='Space'||!dic||!$('ov').hidden)return;
+  if(e.code!=='Space'||!dic||!$('ov').hidden||!$('cov').hidden)return;
   const t=e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='BUTTON'||t==='SELECT')return;
   e.preventDefault();toggleMic();
 });
