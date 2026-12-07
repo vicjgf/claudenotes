@@ -120,6 +120,15 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 th{font-size:13px;color:var(--mute);font-weight:600}
 td.n{white-space:nowrap;font-variant-numeric:tabular-nums}
 tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f2f2fa,#232533)}
+tbody tr.on{background:light-dark(#ecebff,#25264a)}
+th.sel,td.sel{width:44px;padding-inline:12px 4px}th.act,td.act{width:52px;text-align:right}
+.sel input{width:20px;height:20px;accent-color:var(--acc);cursor:pointer;vertical-align:middle}
+.rm{width:40px;height:40px;border:0;border-radius:10px;background:none;color:var(--mute);display:inline-grid;place-items:center}
+.rm:hover{background:light-dark(#fde7e8,#3a1c1f);color:var(--rec)}.rm svg{width:19px;height:19px}
+.bulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px;border-radius:12px;background:light-dark(#ecebff,#25264a)}
+.bulk .all{margin-right:auto;display:flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:600px){.stack tr{position:relative;padding-inline:44px 48px}.stack td.sel,.stack td.act{position:absolute;padding:0;width:auto}.stack td.sel{left:8px;top:12px}.stack td.act{right:2px;top:4px}.stack td.sel::before,.stack td.act::before{content:none}}
 .btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:600}
 .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .btn.del{color:var(--rec)}
@@ -129,7 +138,8 @@ tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#f2f2fa,#232533)}
     <p class="count" id="count"></p>
     <div id="cards" class="grid"></div>
     <div id="tableView" hidden>
-      <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>Fecha</th><th>Hora</th><th>Categoría</th><th>Nota</th></tr></thead><tbody></tbody></table></div>
+      <div class="bulk" id="bulk"><label class="all sel"><input type="checkbox" id="selAll"> <span id="bulkN">Seleccionar todas</span></label><button class="btn" id="bulkNone" type="button">Quitar selección</button><button class="btn del" id="bulkDel" type="button">Borrar seleccionadas</button></div>
+      <div class="scroll"><table class="stack" id="tbl"><thead><tr><th class="sel"></th><th>Fecha</th><th>Hora</th><th>Categoría</th><th>Nota</th><th class="act"><span class="sr">Borrar</span></th></tr></thead><tbody></tbody></table></div>
     </div>
   </div>
 </section>
@@ -209,7 +219,7 @@ function normCat(raw){
 const fixed=new Set();
 function fixCats(){for(const n of notes){const c=normCat(n.cat);if(c!==n.cat&&!fixed.has(n.id)){fixed.add(n.id);put({...n,cat:c})}}}
 
-let notes=[],view='cards',catF='',lastSaved=null,editing=null;
+let sel=new Set(),notes=[],view='cards',catF='',lastSaved=null,editing=null;
 
 function parse(raw){
   const m=String(raw).trim().match(/^(\S+)\s*([\s\S]*)$/);
@@ -332,7 +342,12 @@ function render(){
   const pend=new Set((typeof outbox!=='undefined'&&sync?outbox:[]).map(o=>o.id));
   const pm=id=>pend.has(id)?'<span class="pend">⏳ Pendiente</span>':'';
   $('cards').innerHTML=list.map(n=>`<button class="note" data-id="${esc(n.id)}"><span class="top"><span class="chip" style="--h:${hue(n.cat)}">${esc(n.cat)}</span><span class="when">${pm(n.id)} ${esc(nice(n.ts))}</span></span><p>${esc(n.text)||'<i style="color:var(--mute)">(sin texto)</i>'}</p></button>`).join('');
-  $('tbl').tBodies[0].innerHTML=list.map(n=>`<tr data-id="${esc(n.id)}" tabindex="0"><td class="n">${dStr(n.ts)}</td><td class="n">${tStr(n.ts)}</td><td>${esc(n.cat)} ${pm(n.id)}</td><td>${esc(n.text)}</td></tr>`).join('');
+  const ids=new Set(notes.map(n=>n.id));for(const id of sel)if(!ids.has(id))sel.delete(id);
+  $('tbl').tBodies[0].innerHTML=list.map(n=>{const on=sel.has(n.id);return`<tr data-id="${esc(n.id)}" tabindex="0" class="${on?'on':''}"><td class="sel"><input type="checkbox" class="ck" data-id="${esc(n.id)}" ${on?'checked':''} aria-label="Seleccionar nota"></td><td class="n">${dStr(n.ts)}</td><td class="n">${tStr(n.ts)}</td><td>${esc(n.cat)} ${pm(n.id)}</td><td>${esc(n.text)}</td><td class="act"><button class="rm" type="button" data-id="${esc(n.id)}" aria-label="Borrar esta nota" title="Borrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></td></tr>`}).join('');
+  const vis=list.filter(n=>sel.has(n.id)).length;
+  $('selAll').checked=vis>0&&vis===list.length;$('selAll').indeterminate=vis>0&&vis<list.length;
+  $('bulkNone').hidden=$('bulkDel').hidden=!sel.size;$('bulkN').textContent=sel.size?`${sel.size} seleccionada${sel.size>1?'s':''}`:'Seleccionar todas';
+  $('bulkDel').textContent=`Borrar ${sel.size>1?'las '+sel.size:'la seleccionada'}`;
 }
 $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(!b)return;catF=b.dataset.c;render()});
 ['q','d1','d2'].forEach(id=>$(id).addEventListener('input',render));
@@ -348,8 +363,23 @@ function openEd(id){
 }
 const closeEd=()=>{$('ov').hidden=true;editing=null};
 $('cards').addEventListener('click',e=>{const b=e.target.closest('.note');if(b)openEd(b.dataset.id)});
-$('tbl').addEventListener('click',e=>{const r=e.target.closest('tr[data-id]');if(r)openEd(r.dataset.id)});
-$('tbl').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-id]');if(r&&e.key==='Enter')openEd(r.dataset.id)});
+$('selAll').addEventListener('change',e=>{const list=filtered();if(e.target.checked)list.forEach(n=>sel.add(n.id));else list.forEach(n=>sel.delete(n.id));render()});
+$('tbl').addEventListener('click',e=>{
+  const rm=e.target.closest('.rm');if(rm){delMany([rm.dataset.id]);return}
+  const cell=e.target.closest('td.sel');
+  if(cell){const ck=cell.querySelector('.ck');if(e.target!==ck)ck.checked=!ck.checked;ck.checked?sel.add(ck.dataset.id):sel.delete(ck.dataset.id);render();return}
+  const r=e.target.closest('tr[data-id]');if(r)openEd(r.dataset.id);
+});
+$('tbl').addEventListener('keydown',e=>{const r=e.target.closest('tr[data-id]');if(r&&e.target===r&&e.key==='Enter')openEd(r.dataset.id)});
+$('bulkNone').onclick=()=>{sel.clear();render()};
+$('bulkDel').onclick=()=>delMany([...sel]);
+function delMany(ids){
+  const gone=notes.filter(n=>ids.includes(n.id));if(!gone.length)return;
+  pendingDel=gone.map(n=>({...n}));lastSaved=null;
+  notes=notes.filter(n=>!ids.includes(n.id));ids.forEach(id=>sel.delete(id));
+  lsSave();render();ids.forEach(id=>queue({a:'delete',id}));
+  toast(gone.length>1?`${gone.length} notas borradas`:'Nota borrada',true);
+}
 $('eCancel').onclick=closeEd;
 $('ov').addEventListener('click',e=>{if(e.target===$('ov'))closeEd()});
 $('ed').addEventListener('submit',e=>{
@@ -360,7 +390,7 @@ $('ed').addEventListener('submit',e=>{
   closeEd();
 });
 let pendingDel=null;
-$('eDel').onclick=()=>{if(!editing)return;pendingDel={...editing};del(editing.id);closeEd();lastSaved=null;toast('Nota borrada',true)};
+$('eDel').onclick=()=>{if(!editing)return;const id=editing.id;closeEd();delMany([id])};
 
 /* ---------- aviso con deshacer ---------- */
 let tT;
@@ -369,7 +399,7 @@ function toast(msg,undo){
   clearTimeout(tT);tT=setTimeout(()=>{$('toast').hidden=true;pendingDel=null},6000);
 }
 $('tUndo').onclick=()=>{
-  if(pendingDel){put(pendingDel);pendingDel=null}
+  if(pendingDel){pendingDel.forEach(n=>put(n));pendingDel=null}
   else if(lastSaved){del(lastSaved);lastSaved=null}
   $('toast').hidden=true;
 };
