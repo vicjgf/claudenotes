@@ -537,6 +537,14 @@ function useDic(d){
 }
 const w=webDic();
 if(w)useDic(w);else{$('mic').hidden=true;$('st').textContent='Este navegador no permite dictar: usa el 🎤 de tu teclado en el campo de abajo.'}
+/* Acceso directo "Grabar nota": abre la app con ?grabar y empieza a escuchar sola */
+if(w&&(/[?&]grabar\b/.test(location.search)||location.hash==='#grabar')){
+  try{history.replaceState(null,'',location.pathname)}catch(e){}
+  setTimeout(()=>{
+    buf='';partial='';setMic(true);
+    dic.start().then(()=>setMic(true)).catch(()=>{setMic(false);$('st').textContent='Toca el micrófono para empezar a grabar.';$('mic').focus()});
+  },250);
+}
 initSync();
 }
 </script>
