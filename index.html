@@ -494,19 +494,22 @@ document.addEventListener('keydown',e=>{
 notes=lsLoad();render();fixCats();
 function webDic(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
-  const cont=!/Android|iPhone|iPad/i.test(navigator.userAgent);
+  const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent);
+  /* Une los trozos finales. En Android cada resultado puede repetir el anterior
+     ("hola", "hola cómo", "hola cómo estás"): se reemplaza en vez de sumar. */
+  const merge=list=>{const out=[];for(let t of list){t=t.trim();if(!t)continue;const l=out[out.length-1],a=t.toLowerCase(),b=(l||'').toLowerCase();if(l&&a.startsWith(b))out[out.length-1]=t;else if(l&&b.startsWith(a))continue;else out.push(t)}return out.join(' ')};
   const FATAL=['not-allowed','service-not-allowed','audio-capture','network','language-not-supported'];
   let r=null,fin='',lastErr='',want=false,done=null;const cb={};
   /* Escucha en tramos: si el navegador se detiene por un silencio, vuelve a empezar
      solo, hasta que la persona toque el botón para terminar. */
   function open(res,rej){
-    r=new SR();r.lang='es-MX';r.continuous=cont;r.interimResults=true;fin='';let ok=false;
+    r=new SR();r.lang='es-MX';r.continuous=true;r.interimResults=true;fin='';let ok=false;
     r.onstart=()=>{if(!ok){ok=true;if(res)res()}};
-    r.onresult=e=>{let f='',i='';for(const x of e.results){if(x.isFinal)f+=x[0].transcript+' ';else i+=x[0].transcript}fin=f.trim();cb.p&&cb.p({text:(f+i).trim()})};
+    r.onresult=e=>{const fs=[];let i='';for(const x of e.results){if(x.isFinal)fs.push(x[0].transcript);else i=x[0].transcript}fin=merge(fs);let shown=fin;if(i){const il=i.trim().toLowerCase();if(mobile&&fin&&il.startsWith(fin.toLowerCase()))shown=i.trim();else if(!(fin.toLowerCase().endsWith(il)))shown=(fin+' '+i).trim()}cb.p&&cb.p({text:shown})};
     r.onerror=e=>{lastErr=e.error;if(FATAL.includes(e.error))want=false;if(!ok&&rej){want=false;rej({code:e.error==='not-allowed'||e.error==='service-not-allowed'?'not_granted':'error'})}};
     r.onend=()=>{
       r=null;cb.p&&cb.p({text:''});if(fin&&cb.f)cb.f({text:fin});fin='';
-      if(want){lastErr='';setTimeout(()=>{if(want)try{open()}catch(err){want=false;end()}},150);return}
+      if(want){lastErr='';setTimeout(()=>{if(want)try{open()}catch(err){want=false;end()}},60);return}
       end();
     };
     r.start();
