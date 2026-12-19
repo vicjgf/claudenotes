@@ -451,7 +451,11 @@ $('tUndo').onclick=()=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('ov').hidden)closeEd();$('cov').hidden=true}});
 
 /* ---------- escritura ---------- */
-$('typed').addEventListener('submit',e=>{e.preventDefault();const v=$('tin').value;if(v.trim()){pendingDel=null;add(v);$('tin').value=''}});
+$('typed').addEventListener('submit',e=>{
+  e.preventDefault();const v=$('tin').value.trim();
+  if(listening&&dic){extra=v;$('tin').value='';toggleMic();return}  /* Guardar también detiene el dictado y guarda */
+  if(v){pendingDel=null;add(v);$('tin').value=''}
+});
 
 /* ---------- dictado ---------- */
 let dic=null,listening=false,buf='',partial='';
@@ -467,8 +471,9 @@ function setMic(on){
   $('st').textContent=on?'Escuchando… toca de nuevo para guardar':'Listo para escuchar';
   showLive();
 }
+let extra='';
 function finish(){
-  const all=(buf+' '+partial).trim();buf='';partial='';
+  const all=(buf+' '+partial+' '+extra).trim();buf='';partial='';extra='';
   if(all){pendingDel=null;add(all)}
   setMic(false);
   if(all){$('live').innerHTML='';const p=parse(all);$('live').innerHTML=`<span class="cat">${esc(p.cat)}</span>${esc(p.text)}`;$('st').textContent='Última nota guardada'}
@@ -505,7 +510,7 @@ function webDic(){
   function open(res,rej){
     r=new SR();r.lang='es-MX';r.continuous=true;r.interimResults=true;fin='';let ok=false;
     r.onstart=()=>{if(!ok){ok=true;if(res)res()}};
-    r.onresult=e=>{const fs=[];let i='';for(const x of e.results){if(x.isFinal)fs.push(x[0].transcript);else i=x[0].transcript}fin=merge(fs);let shown=fin;if(i){const il=i.trim().toLowerCase();if(mobile&&fin&&il.startsWith(fin.toLowerCase()))shown=i.trim();else if(!(fin.toLowerCase().endsWith(il)))shown=(fin+' '+i).trim()}cb.p&&cb.p({text:shown})};
+    r.onresult=e=>{const fs=[];let i='';for(const x of e.results){if(x.isFinal)fs.push(x[0].transcript);else i=x[0].transcript}fin=merge(fs);let shown=fin;if(i){const il=i.trim().toLowerCase();if(mobile&&fin&&il.startsWith(fin.toLowerCase()))shown=i.trim();else if(!(fin.toLowerCase().endsWith(il)))shown=(fin+' '+i).trim()}fin=shown;cb.p&&cb.p({text:shown})};
     r.onerror=e=>{lastErr=e.error;if(FATAL.includes(e.error))want=false;if(!ok&&rej){want=false;rej({code:e.error==='not-allowed'||e.error==='service-not-allowed'?'not_granted':'error'})}};
     r.onend=()=>{
       r=null;cb.p&&cb.p({text:''});if(fin&&cb.f)cb.f({text:fin});fin='';
