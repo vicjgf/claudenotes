@@ -476,7 +476,8 @@ function finish(){
   const all=(buf+' '+partial+' '+extra).trim();buf='';partial='';extra='';
   if(all){pendingDel=null;add(all)}
   setMic(false);
-  if(all){$('live').innerHTML='';const p=parse(all);$('live').innerHTML=`<span class="cat">${esc(p.cat)}</span>${esc(p.text)}`;$('st').textContent='Última nota guardada'}
+  $('live').innerHTML='';$('tin').value='';
+  if(all)$('st').textContent='✓ Nota guardada. Listo para la siguiente.';
 }
 function toggleMic(){
   if(!dic)return;
